@@ -182,7 +182,22 @@
     border:1.5px solid var(--line);background:var(--card);color:var(--ink);
   }
   input:disabled{opacity:.45}
-  .bpgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .bpgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .bpgrid label{font-size:.92rem;min-height:2.7em;display:flex;align-items:flex-end}
+  .bpgrid input[type=number]{
+    min-height:68px;font-size:1.45rem;font-weight:850;text-align:center;
+    font-variant-numeric:tabular-nums;padding:10px 6px;
+  }
+  @media (max-width:420px){.bpgrid{gap:8px}.bpgrid input[type=number]{font-size:1.3rem}}
+  .paired{
+    border:2px solid color-mix(in srgb,var(--amber) 45%,transparent);background:var(--amber-soft);
+    border-radius:16px;padding:14px;margin:14px 0 4px;
+  }
+  .paired h3{font-size:1.08rem}
+  .paired-count{display:flex;align-items:center;gap:14px;margin-top:10px}
+  .paired-count .num{font-size:2.6rem;font-weight:850;line-height:1;font-variant-numeric:tabular-nums}
+  .paired-count .txt{font-weight:700}
+  .paired-count .sub{color:var(--muted);font-weight:550;font-size:.92rem}
   .note{
     border-radius:14px;padding:12px 14px;background:var(--teal-soft);font-size:.94rem;margin-top:12px;
   }
@@ -225,11 +240,40 @@
   .stage.preparing .prep{display:flex}
   .prep .num{font-size:5.2rem;font-weight:850;line-height:1;text-shadow:0 2px 14px rgba(0,0,0,.6)}
   .prep .txt{font-weight:750;font-size:1.05rem;text-shadow:0 1px 8px rgba(0,0,0,.7);padding:0 20px}
-  .motion-pill{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;display:none;align-items:center;gap:8px;font-weight:850;font-size:1.02rem;padding:10px 18px;border-radius:999px;color:#fff;background:rgba(6,24,23,.82);border:2px solid rgba(255,255,255,.4);white-space:nowrap}
-  .stage.capturing .motion-pill,.stage.preparing .motion-pill{display:inline-flex}
-  .motion-pill.ok{background:rgba(13,92,52,.92)}
-  .motion-pill.mid{background:rgba(146,96,4,.94)}
-  .motion-pill.bad{background:rgba(176,42,28,.94)}
+  /* HUD superpuesto: luz, movimiento y señal siempre a la vista sin tapar la cara */
+  .stage,#bpCard{scroll-margin-top:10px}
+  .hud{
+    position:absolute;left:10px;right:10px;bottom:10px;z-index:4;display:none;
+    grid-template-columns:1fr 1fr 1fr;gap:8px;pointer-events:none;
+  }
+  .stage.live .hud{display:grid}
+  .hud-item{
+    background:rgba(6,24,23,.88);border:2px solid rgba(255,255,255,.35);border-radius:14px;
+    padding:7px 10px 8px;color:#fff;min-width:0;min-height:64px;
+  }
+  .hud-item.ok{border-color:rgba(74,222,128,.9)}
+  .hud-item.mid{border-color:rgba(250,204,21,.95)}
+  .hud-item.bad{border-color:rgba(255,122,102,.95)}
+  .hud-item .k{
+    font-size:.68rem;font-weight:850;letter-spacing:.09em;text-transform:uppercase;color:#bfe3da;
+    display:flex;align-items:center;gap:6px;white-space:nowrap;
+  }
+  .hud-item .v{font-weight:850;font-size:.95rem;line-height:1.15;margin-top:3px}
+  .hud .dot{background:#cbd5d1;margin-right:0;flex:none}
+  .hud .dot.ok{background:#4ade80} .hud .dot.mid{background:#facc15} .hud .dot.bad{background:#ff7a66}
+  .hud-wave{
+    position:absolute;left:10px;right:10px;bottom:84px;height:46px;z-index:3;display:none;
+    background:rgba(6,24,23,.72);border:1px solid rgba(255,255,255,.30);border-radius:14px;
+    pointer-events:none;overflow:hidden;
+  }
+  .stage.capturing .hud-wave,.stage.preparing .hud-wave{display:block}
+  .hud-wave canvas{width:100%;height:100%;display:block}
+  @media (max-width:420px){
+    .hud{gap:6px;left:8px;right:8px;bottom:8px}
+    .hud-item{padding:6px 8px 7px;min-height:60px}
+    .hud-item .v{font-size:.88rem}
+    .hud-wave{left:8px;right:8px;bottom:78px;height:42px}
+  }
 </style>
 </head>
 <body>
@@ -239,7 +283,7 @@
     Prototipo experimental · No es un producto sanitario
   </span>
   <h1>Tu pulso, mirando a la cámara</h1>
-  <p class="lede">La cámara frontal detecta cambios diminutos en el color de la piel con cada latido. Con eso estima tu <strong>pulso</strong>. La <strong>tensión todavía no la mide</strong>: más abajo puedes guardar sesiones para explorarla sin inventar cifras.</p>
+  <p class="lede">La cámara frontal detecta cambios diminutos en el color de la piel con cada latido. Con eso estima tu <strong>pulso</strong>. La <strong>tensión todavía no la mide</strong> y no dará ninguna cifra en mmHg inventada: más abajo puedes guardar sesiones emparejadas para estudiar si algún día se puede estimar. Durante la medición verás sobre la cámara, sin bajar por la pantalla, los semáforos de <strong>luz, movimiento y señal</strong> y la onda en directo.</p>
 
   <div class="layout">
     <div class="col-camera">
@@ -270,7 +314,12 @@
             <div class="num" id="prepNum">3</div>
             <div class="txt">Prepárate: cara en el óvalo, espalda apoyada…<br>Este rato no se analiza.</div>
           </div>
-          <div class="motion-pill ok" id="motionPill" aria-hidden="true">✓ Quieta</div>
+          <div class="hud-wave" aria-hidden="true"><canvas id="hudWave" width="640" height="92"></canvas></div>
+          <div class="hud" aria-hidden="true">
+            <div class="hud-item" id="hudLightItem"><div class="k"><span class="dot" id="hudDotLight"></span>Luz</div><div class="v" id="hudValLight">—</div></div>
+            <div class="hud-item" id="hudMotionItem"><div class="k"><span class="dot" id="hudDotMotion"></span>Movimiento</div><div class="v" id="hudValMotion">—</div></div>
+            <div class="hud-item" id="hudSignalItem"><div class="k"><span class="dot" id="hudDotSignal"></span>Señal</div><div class="v" id="hudValSignal">—</div></div>
+          </div>
         </div>
 
         <div class="progress" id="progress"><i id="progressBar"></i></div>
@@ -311,7 +360,7 @@
         <ol class="steps">
           <li><b><span class="n">1</span> Apoya el móvil</b> En una mesa o sobre libros, a la altura de tu cara. No lo sujetes con la mano: se mueve sin darte cuenta.</li>
           <li><b><span class="n">2</span> Siéntate con respaldo</b> Espalda apoyada, luz de frente y cara dentro del óvalo, a unos 30–40 cm.</li>
-          <li><b><span class="n">3</span> Cuenta atrás y a medir</b> Tendrás 3 segundos para colocarte (no se analizan). Después, 30 segundos sin hablar; se usará tu tramo más estable de 15 segundos, así que un movimiento breve no lo arruina todo.</li>
+          <li><b><span class="n">3</span> Cuenta atrás y a medir</b> Tendrás 3 segundos para colocarte (no se analizan). Después, 30 segundos sin hablar; se usará tu tramo más estable de 15 segundos. Sobre la cámara verás en directo luz, movimiento, señal y la onda, sin bajar por la pantalla.</li>
         </ol>
       </section>
 
@@ -336,31 +385,53 @@
           <div><div class="k">Variación entre latidos</div><div class="v" id="featVariability">—</div></div>
           <div><div class="k">Amplitud de la onda</div><div class="v" id="featAmplitude">—</div></div>
           <div><div class="k">Tramo usado</div><div class="v" id="featWindow">—</div></div>
+          <div><div class="k">Tensión arterial</div><div class="v">Aún no se mide</div></div>
         </div>
+        <p class="hint" style="margin-top:10px">Sin cifra en mmHg: esta página no tiene un modelo validado para convertir la onda en presión. Guardar sesiones emparejadas de buena calidad es el paso previo para estudiarlo y medir su error.</p>
         <ul class="tips" id="resultTips"></ul>
+        <div class="btnrow">
+          <button class="secondary" id="btnPairDkv">Apuntar la de DKV de casi el mismo momento</button>
+        </div>
+        <p class="hint">Haz la medición de DKV enseguida (o justo antes) y apunta su sistólica, diastólica y pulso: quedará guardada como «Referencia DKV» junto a esta captura.</p>
       </section>
 
       <section class="card" id="bpCard" aria-label="Tensión experimental">
         <h2>¿Y la tensión? Modo experimental</h2>
         <p>Esta página <strong>todavía no mide la tensión arterial</strong> y no te dará ninguna cifra en mmHg. La cámara ve la onda del pulso, pero convertirla en presión exige un modelo entrenado y validado con muchas mediciones reales, y eso no lo tenemos.</p>
-        <p>Lo que sí puedes hacer es <strong>guardar cada captura</strong> y, si tienes una cifra de tensión de casi el mismo momento, anotarla con su procedencia. Con muchas sesiones se podría estudiar si la onda guarda alguna relación. No necesitas tensiómetro para usar el pulso.</p>
+        <p>Lo que sí puedes hacer es <strong>guardar cada captura</strong> y, si tienes una cifra de tensión de casi el mismo momento, anotarla con su procedencia. Hacen falta <strong>muchas sesiones emparejadas de buena calidad</strong> (idealmente con manguito de farmacia o prestado; la de DKV solo sirve como comparación entre dos estimaciones por cámara) para estudiar si la onda permite predecir la tensión y con qué error. Hasta entonces, ninguna cifra en mmHg. No necesitas tensiómetro para usar el pulso.</p>
+
+        <div class="paired">
+          <h3>Sesión emparejada con DKV</h3>
+          <p style="margin:0">Mañana o pasado, con buena luz: haz una captura aquí y, <strong>casi en el mismo momento</strong>, la medición de DKV (o al revés). Apunta abajo su sistólica, su diastólica y su pulso. Quedará etiquetada como <strong>«Referencia DKV»</strong>, nunca como tensión medida por esta página.</p>
+          <div class="paired-count">
+            <div class="num" id="pairedGoodCount">0</div>
+            <div>
+              <div class="txt">sesiones emparejadas buenas guardadas</div>
+              <div class="sub" id="pairedGoodSub">Una sola sirve como primer punto. Hacen falta varias, en días y momentos distintos, para estudiar si la onda predice la cifra y con qué error.</div>
+            </div>
+          </div>
+        </div>
 
         <div id="refForm">
-          <label for="refSource">Tensión de referencia (opcional)</label>
+          <label for="refSource">¿De dónde es la tensión de referencia? (opcional)</label>
           <select id="refSource">
             <option value="sin_referencia">Sin referencia — solo guardar el pulso</option>
-            <option value="dkv">App de DKV (otra estimación por cámara)</option>
+            <option value="dkv">Referencia DKV (app de DKV, casi al mismo tiempo)</option>
             <option value="farmacia">Farmacia (manguito)</option>
             <option value="prestado">Tensiómetro prestado (manguito)</option>
           </select>
           <div class="bpgrid">
             <div>
-              <label for="refSys">Sistólica (la alta)</label>
-              <input type="number" id="refSys" inputmode="numeric" min="60" max="260" step="1" placeholder="Ej.: 120" disabled>
+              <label for="refSys" id="refSysLabel">Sistólica (la alta)</label>
+              <input type="number" id="refSys" inputmode="numeric" min="60" max="260" step="1" placeholder="120" disabled>
             </div>
             <div>
-              <label for="refDia">Diastólica (la baja)</label>
-              <input type="number" id="refDia" inputmode="numeric" min="30" max="160" step="1" placeholder="Ej.: 80" disabled>
+              <label for="refDia" id="refDiaLabel">Diastólica (la baja)</label>
+              <input type="number" id="refDia" inputmode="numeric" min="30" max="160" step="1" placeholder="80" disabled>
+            </div>
+            <div>
+              <label for="refPulse" id="refPulseLabel">Pulso de referencia (ppm)</label>
+              <input type="number" id="refPulse" inputmode="numeric" min="30" max="220" step="1" placeholder="72" disabled>
             </div>
           </div>
           <div class="note" id="refNote">Sin referencia también vale: la sesión guarda tu pulso, la calidad y los rasgos de la onda.</div>
@@ -380,9 +451,10 @@
         <div class="counts">
           <div><div class="num" id="countTotal">0</div><div class="k">sesiones</div></div>
           <div><div class="num" id="countCuff">0</div><div class="k">con manguito (farmacia o prestado)</div></div>
-          <div><div class="num" id="countDkv">0</div><div class="k">comparación DKV</div></div>
+          <div><div class="num" id="countDkv">0</div><div class="k">con Referencia DKV</div></div>
           <div><div class="num" id="countNone">0</div><div class="k">sin referencia</div></div>
         </div>
+        <p class="hint" id="pairedHint">Para estudiar la tensión harán falta sesiones emparejadas de buena calidad: captura con calidad regular o buena y tensión de referencia de casi el mismo momento.</p>
         <div id="sessionList"></div>
         <p class="empty" id="sessionEmpty">Todavía no hay sesiones. Cuando guardes una captura aparecerá aquí.</p>
         <div class="btnrow">
@@ -419,7 +491,7 @@
         <p class="hint">La copia es esta misma página en un archivo. Para que la cámara funcione hay que abrirla desde una dirección HTTPS (como GitHub Pages) o localhost; abrir el archivo suelto puede bloquear la cámara.</p>
       </section>
 
-      <footer>Señal rPPG (fotopletismografía remota) con método POS sobre frente y mejillas · Preparación de 3 s + captura de 30 s, analizando el tramo más estable de 15 s · Rango de pulso buscado: 40–180 ppm</footer>
+      <footer>Señal rPPG (fotopletismografía remota) con método POS sobre frente y mejillas · Preparación de 3 s + captura de 30 s, analizando el tramo más estable de 15 s · Rango de pulso buscado: 40–180 ppm · Se comprueba el error de mitad de frecuencia antes de dar la cifra · La tensión aún no se mide</footer>
     </div>
   </div>
 </main>
@@ -444,7 +516,7 @@ var ROIS = [
 ];
 var SOURCE_LABELS = {
   sin_referencia: "Sin referencia",
-  dkv: "App de DKV",
+  dkv: "Referencia DKV",
   farmacia: "Farmacia (manguito)",
   prestado: "Tensiómetro prestado (manguito)"
 };
@@ -468,6 +540,9 @@ var lastResult = null;     // resultado analizado, pendiente de guardar
 var savedCurrent = false;
 var wakeLock = null;
 var lastWaveDraw = 0, lastMeterUpdate = 0;
+var previewSamples = [];   // ventana reciente para luz/movimiento/señal antes de medir
+var previewRunning = false;
+var lastPreviewSampleAt = 0;
 var storageOK = true;
 var memorySessions = null; // respaldo si localStorage no está disponible
 
@@ -636,7 +711,31 @@ function spectrumPeak(signal, fs){
     total+=power[i];
     if(Math.abs(i-kBest)<=halfWidth) near+=power[i];
   }
-  return {freq:freq, concentration: total>0? near/total : 0};
+  return {freq:freq, concentration: total>0? near/total : 0, power:power, size:size};
+}
+
+/* Potencia máxima del espectro cerca de una frecuencia (Hz) */
+function powerNear(peak, freq, fs){
+  if(!peak.power) return 0;
+  var k=Math.round(freq*peak.size/fs);
+  var half=Math.max(1,Math.round(0.07*peak.size/fs));
+  var best=0;
+  for(var i=Math.max(0,k-half); i<=Math.min(peak.power.length-1,k+half); i++)
+    if(peak.power[i]>best) best=peak.power[i];
+  return best;
+}
+/* Concentración espectral alrededor de una frecuencia concreta */
+function concentrationAround(peak, freq, fs){
+  if(!peak.power) return 0;
+  var kMin=Math.ceil(BPM_MIN/60*peak.size/fs), kMax=Math.floor(BPM_MAX/60*peak.size/fs);
+  var k=Math.round(freq*peak.size/fs);
+  var half=Math.max(1,Math.round(0.09*peak.size/fs));
+  var near=0,total=0;
+  for(var i=kMin;i<=kMax;i++){
+    total+=peak.power[i];
+    if(Math.abs(i-k)<=half) near+=peak.power[i];
+  }
+  return total>0? near/total : 0;
 }
 
 /* Autocorrelación normalizada en un retardo concreto */
@@ -706,7 +805,33 @@ function analyze(samplesIn){
   if(skew<0) filtered=filtered.map(function(v){return -v;});
 
   var peak=spectrumPeak(filtered, FS);
-  var bpm=peak.freq*60;
+  var bpmOriginal=peak.freq*60;
+  var bpm=bpmOriginal;
+  var concentration=peak.concentration;
+  /* Error de mitad de frecuencia: si el pico elegido es en realidad el
+     subarmónico, el pulso real es el doble. Se compara la evidencia del
+     doble en el espectro y en la autocorrelación a medio periodo: con un
+     pulso real lento, medio periodo cae en contrafase (autocorrelación
+     baja o negativa); si el real es el doble, medio periodo también
+     repite la onda y la autocorrelación se mantiene alta. */
+  var acOriginal=autocorrAt(filtered, Math.max(1,Math.round(FS*60/bpmOriginal)));
+  var correctedHalf=false, ambiguousHalf=false;
+  var doublePowerRatio=null, acHalfPeriod=null;
+  if(bpmOriginal<80 && bpmOriginal*2<=BPM_MAX){
+    var pOrig=powerNear(peak, peak.freq, FS);
+    var pDouble=powerNear(peak, peak.freq*2, FS);
+    doublePowerRatio = pOrig>0? pDouble/pOrig : 0;
+    acHalfPeriod=autocorrAt(filtered, Math.max(1,Math.round(FS*60/(bpmOriginal*2))));
+    if((acHalfPeriod>=0.32 && doublePowerRatio>=0.45 && acHalfPeriod>=acOriginal-0.30) ||
+       (doublePowerRatio>=0.80 && acHalfPeriod>=-0.05)){
+      correctedHalf=true;
+      bpm=bpmOriginal*2;
+      concentration=concentrationAround(peak, peak.freq*2, FS);
+    } else if(doublePowerRatio>=0.55 && acHalfPeriod>=-0.25){
+      /* hay evidencia del doble, pero no basta para corregir: dudoso */
+      ambiguousHalf=true;
+    }
+  }
   var lagAtBpm=Math.round(FS*60/bpm);
   var acAtBpm=autocorrAt(filtered, lagAtBpm);
   var acBest=bestAutocorr(filtered, FS);
@@ -724,7 +849,7 @@ function analyze(samplesIn){
      movimiento, luz pobre/quemada y huecos de captura */
   var score=0;
   score += clamp(acAtBpm,0,1)*45;
-  score += clamp(peak.concentration,0,1)*35;
+  score += clamp(concentration,0,1)*35;
   score += agree? 12 : 0;
   score += clamp(sd*4000,0,8);                    // amplitud mínima detectable
   if(motionMean>2.2) score -= clamp((motionMean-2.2)*7,0,28);
@@ -732,10 +857,14 @@ function analyze(samplesIn){
   if(lumMean>215) score -= clamp((lumMean-215)*0.6,0,20);
   if(clipMean>0.06) score -= clamp((clipMean-0.06)*160,0,20);
   score -= clamp(gaps*4,0,16);
+  if(ambiguousHalf) score -= 18;
   score=Math.round(clamp(score,0,100));
+  if(ambiguousHalf) score=Math.min(score,41); /* duda de mitad: calidad baja a efectos de dar cifra */
 
   var label = score>=68 ? "buena" : (score>=42 ? "regular" : "baja");
-  var reliable = score>=35 && acAtBpm>=0.22 && bpm>=BPM_MIN && bpm<=BPM_MAX;
+  /* Con calidad baja no se presenta una cifra dudosa como fiable: sin
+     número de pulso, mejor repetir la captura. */
+  var reliable = score>=42 && acAtBpm>=0.30 && !ambiguousHalf && bpm>=BPM_MIN && bpm<=BPM_MAX;
   var beats=detectBeats(filtered, FS, bpm);
 
   var warnings=[];
@@ -744,8 +873,10 @@ function analyze(samplesIn){
   if(motionMean>3.4) warnings.push("Hubo bastante movimiento. Apoya el móvil y mantén la cara quieta, sin hablar.");
   else if(motionMean>2.2) warnings.push("Hubo algo de movimiento; con la cara más quieta la señal mejora.");
   if(gaps>1) warnings.push("La captura tuvo interrupciones. Mantén la pantalla encendida y la página en primer plano.");
-  if(!reliable) warnings.push("La onda no se ve con suficiente claridad para dar un pulso fiable. Repite la captura con mejor luz y sin moverte.");
-  else if(label==="baja") warnings.push("La calidad es baja: toma esta cifra con mucha cautela y repite la captura con mejor luz y sin moverte.");
+  if(correctedHalf) warnings.push("La primera frecuencia ("+Math.round(bpmOriginal)+" ppm) era probablemente la mitad del pulso real: el espectro y la repetición de la onda apoyaban el doble (cerca de "+Math.round(bpmOriginal*2)+" ppm)."+(reliable? " Se corrigió al doble." : " Aun así la calidad no basta para dar esa cifra como fiable; repite la captura."));
+  if(ambiguousHalf) warnings.push("La señal podría ser la mitad del pulso real (cerca de "+Math.round(bpmOriginal*2)+" ppm) y no hay evidencia suficiente para decidir: no doy una cifra fiable. Repite la captura quieta y con buena luz.");
+  if(!reliable && !ambiguousHalf) warnings.push("La calidad es baja ("+score+"/100) y la onda no se ve con suficiente claridad para dar un pulso fiable. Mejor repetir que inventar un número: móvil apoyado, espalda en el respaldo y luz de frente.");
+  if(reliable && bpm<50) warnings.push("Pulso bajo: si no es lo habitual en ti, repite la captura y compáralo contándote el pulso en la muñeca durante 30 segundos.");
 
   /* onda reducida a 10 Hz para guardar/exportar (sin imágenes) */
   var wave10=[], step=Math.round(FS/10), maxAbs=0;
@@ -756,6 +887,9 @@ function analyze(samplesIn){
   return {
     bpm: reliable? Math.round(bpm) : null,
     bpmRaw: Math.round(bpm*10)/10,
+    bpmOriginal: Math.round(bpmOriginal*10)/10,
+    correctedHalf: correctedHalf,
+    ambiguousHalf: ambiguousHalf,
     qualityScore: score,
     qualityLabel: label,
     reliable: reliable,
@@ -763,7 +897,12 @@ function analyze(samplesIn){
     sampleCount: samplesIn.length,
     features: {
       regularidad_autocorrelacion: Math.round(clamp(acAtBpm,-1,1)*1000)/1000,
-      concentracion_espectral: Math.round(peak.concentration*1000)/1000,
+      concentracion_espectral: Math.round(concentration*1000)/1000,
+      frecuencia_original_ppm: Math.round(bpmOriginal*10)/10,
+      correccion_mitad_frecuencia: correctedHalf,
+      duda_mitad_frecuencia: ambiguousHalf,
+      potencia_doble_ratio: doublePowerRatio===null? null : Math.round(doublePowerRatio*1000)/1000,
+      autocorrelacion_medio_periodo: acHalfPeriod===null? null : Math.round(acHalfPeriod*1000)/1000,
       amplitud_rms: Math.round(sd*100000)/100000,
       latidos_detectados: beats.count,
       variabilidad_latidos_pct: beats.variabilityPct,
@@ -815,23 +954,25 @@ function analyzeBest(samplesIn){
 }
 
 /* ---------- Dibujo de la onda ---------- */
-function drawWave(signal, caption){
+function drawWaveOn(canvas, ctx, signal, mini){
   var dpr=window.devicePixelRatio||1;
-  var w=waveCanvas.clientWidth, h=waveCanvas.clientHeight;
-  if(waveCanvas.width!==Math.round(w*dpr)){ waveCanvas.width=Math.round(w*dpr); waveCanvas.height=Math.round(h*dpr); }
-  var ctx=waveCtx;
+  var w=canvas.clientWidth, h=canvas.clientHeight;
+  if(!w||!h) return;
+  if(canvas.width!==Math.round(w*dpr)){ canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr); }
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
-  var dark=window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-  ctx.strokeStyle=dark? "rgba(169,192,187,.22)" : "rgba(76,98,95,.20)";
-  ctx.lineWidth=1;
-  for(var gy=1;gy<4;gy++){ ctx.beginPath(); ctx.moveTo(0,h*gy/4); ctx.lineTo(w,h*gy/4); ctx.stroke(); }
-  for(var gx=1;gx<8;gx++){ ctx.beginPath(); ctx.moveTo(w*gx/8,0); ctx.lineTo(w*gx/8,h); ctx.stroke(); }
+  var dark=mini || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  if(!mini){
+    ctx.strokeStyle=dark? "rgba(169,192,187,.22)" : "rgba(76,98,95,.20)";
+    ctx.lineWidth=1;
+    for(var gy=1;gy<4;gy++){ ctx.beginPath(); ctx.moveTo(0,h*gy/4); ctx.lineTo(w,h*gy/4); ctx.stroke(); }
+    for(var gx=1;gx<8;gx++){ ctx.beginPath(); ctx.moveTo(w*gx/8,0); ctx.lineTo(w*gx/8,h); ctx.stroke(); }
+  }
   if(!signal || signal.length<4){
-    ctx.fillStyle=dark? "#a9c0bb" : "#4c625f";
-    ctx.font="14px 'Avenir Next','Segoe UI',system-ui,sans-serif";
+    ctx.fillStyle=dark? "#cfe8e1" : "#4c625f";
+    ctx.font=(mini? "12px" : "14px")+" 'Avenir Next','Segoe UI',system-ui,sans-serif";
     ctx.textAlign="center";
-    ctx.fillText("La onda aparecerá aquí durante la captura", w/2, h/2);
+    ctx.fillText(mini? "Onda del pulso…" : "La onda aparecerá aquí durante la captura", w/2, h/2+4);
     return;
   }
   var maxAbs=0,i;
@@ -840,12 +981,17 @@ function drawWave(signal, caption){
   ctx.beginPath();
   for(i=0;i<signal.length;i++){
     var x=i/(signal.length-1)*w;
-    var y=h/2 - signal[i]/maxAbs*(h/2-12);
+    var y=h/2 - signal[i]/maxAbs*(h/2-(mini?5:12));
     if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
   }
-  ctx.strokeStyle=dark? "#ff7a66" : "#d94f3d";
-  ctx.lineWidth=2.4; ctx.lineJoin="round"; ctx.lineCap="round";
+  ctx.strokeStyle=dark? "#ff8a76" : "#d94f3d";
+  ctx.lineWidth=mini? 2 : 2.4; ctx.lineJoin="round"; ctx.lineCap="round";
   ctx.stroke();
+}
+function drawWave(signal, caption){
+  drawWaveOn(waveCanvas, waveCtx, signal, false);
+  var hud=$("hudWave");
+  if(hud) drawWaveOn(hud, hud.getContext("2d"), signal, true);
   if(caption) $("waveCapLeft").textContent=caption;
 }
 
@@ -896,7 +1042,7 @@ function startCamera(){
       btnStopCamera.disabled=false;
       setStatus("Cámara lista. Coloca tu cara dentro del óvalo.",
         "Móvil apoyado en mesa o libros a la altura de la cara, espalda en el respaldo y luz de frente. Al empezar tendrás 3 segundos para colocarte.");
-      requestAnimationFrame(previewLoop);
+      ensurePreviewLoop();
     })
     .catch(function(err){
       btnCamera.disabled=false;
@@ -908,12 +1054,14 @@ function startCamera(){
 
 function stopCamera(){
   if(capturing||preparing) cancelCapture();
+  previewSamples=[];
   if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
   video.srcObject=null;
   stage.classList.remove("live");
   btnCamera.disabled=false;
   btnStart.disabled=true;
   btnStopCamera.disabled=true;
+  previewSamples=[];
   setMeters(null);
   setStatus("Cámara apagada.","Actívala de nuevo cuando quieras hacer otra captura.");
 }
@@ -986,62 +1134,92 @@ function sampleFrame(now){
 }
 
 /* ---------- Indicadores en directo ---------- */
-function setMeter(dotId, valId, level, text){
+function setMeter(dotId, valId, level, text, hudDotId, hudValId, hudItemId){
   $(dotId).className="dot"+(level? " "+level : "");
   $(valId).textContent=text;
+  if(hudDotId){
+    $(hudDotId).className="dot"+(level? " "+level : "");
+    $(hudValId).textContent=text;
+    $(hudItemId).className="hud-item"+(level? " "+level : "");
+  }
 }
 function setMeters(m){
   if(!m){
-    setMeter("dotLight","valLight",null,"—");
-    setMeter("dotMotion","valMotion",null,"—");
-    setMeter("dotSignal","valSignal",null,"—");
+    setMeter("dotLight","valLight",null,"—","hudDotLight","hudValLight","hudLightItem");
+    setMeter("dotMotion","valMotion",null,"—","hudDotMotion","hudValMotion","hudMotionItem");
+    setMeter("dotSignal","valSignal",null,"—","hudDotSignal","hudValSignal","hudSignalItem");
     return;
   }
-  if(m.lum<55) setMeter("dotLight","valLight","bad","Poca luz");
-  else if(m.lum>218) setMeter("dotLight","valLight","bad","Demasiada");
-  else if(m.lum<80||m.lum>200) setMeter("dotLight","valLight","mid","Mejorable");
-  else setMeter("dotLight","valLight","ok","Buena");
+  if(m.lum<55) setMeter("dotLight","valLight","bad","Poca luz","hudDotLight","hudValLight","hudLightItem");
+  else if(m.lum>218||m.clip>0.10) setMeter("dotLight","valLight","bad","Demasiada luz","hudDotLight","hudValLight","hudLightItem");
+  else if(m.lum<80||m.lum>200||m.clip>0.05) setMeter("dotLight","valLight","mid","Luz mejorable","hudDotLight","hudValLight","hudLightItem");
+  else setMeter("dotLight","valLight","ok","Luz bien","hudDotLight","hudValLight","hudLightItem");
 
-  if(m.motion>4) setMeter("dotMotion","valMotion","bad","Muévete menos");
-  else if(m.motion>2.4) setMeter("dotMotion","valMotion","mid","Algo");
-  else setMeter("dotMotion","valMotion","ok","Quieta");
+  if(m.motion>4) setMeter("dotMotion","valMotion","bad","Te estás moviendo","hudDotMotion","hudValMotion","hudMotionItem");
+  else if(m.motion>2.4) setMeter("dotMotion","valMotion","mid","Algo de movimiento","hudDotMotion","hudValMotion","hudMotionItem");
+  else setMeter("dotMotion","valMotion","ok","Quieta","hudDotMotion","hudValMotion","hudMotionItem");
 
-  if(m.signal===null||m.signal===undefined) setMeter("dotSignal","valSignal",null,"Esperando…");
-  else if(m.signal>=0.45) setMeter("dotSignal","valSignal","ok","Se ve el pulso");
-  else if(m.signal>=0.25) setMeter("dotSignal","valSignal","mid","Débil");
-  else setMeter("dotSignal","valSignal","bad","No se ve");
+  if(m.signal===null||m.signal===undefined) setMeter("dotSignal","valSignal",null,m.signalText||"Esperando…","hudDotSignal","hudValSignal","hudSignalItem");
+  else if(m.signal>=0.45) setMeter("dotSignal","valSignal","ok","Señal buena","hudDotSignal","hudValSignal","hudSignalItem");
+  else if(m.signal>=0.25) setMeter("dotSignal","valSignal","mid","Señal débil","hudDotSignal","hudValSignal","hudSignalItem");
+  else setMeter("dotSignal","valSignal","bad","Señal no se ve","hudDotSignal","hudValSignal","hudSignalItem");
 }
 
+/* Señal reciente a partir de una ventana de muestras (regularidad rPPG) */
+function recentSignal(samplesIn){
+  if(!samplesIn || samplesIn.length<FS*5) return null;
+  var span=samplesIn[samplesIn.length-1].t-samplesIn[0].t;
+  if(span<5000) return null;
+  var partial=analyze(samplesIn.slice(-FS*12));
+  return partial? partial.features.regularidad_autocorrelacion : null;
+}
+
+function pushPreviewSample(now){
+  if(now-lastPreviewSampleAt<1000/FS-4) return;
+  var s=sampleFrame(now);
+  if(!s) return;
+  lastPreviewSampleAt=now;
+  previewSamples.push(s);
+  while(previewSamples.length && now-previewSamples[0].t>14000) previewSamples.shift();
+}
+function updateMetersFromPreview(now, signalText){
+  if(now-lastMeterUpdate<450 || !previewSamples.length) return;
+  lastMeterUpdate=now;
+  var recent=previewSamples.slice(-Math.round(FS*2));
+  setMeters({
+    lum:mean(recent.map(function(x){return x.lum;})),
+    clip:mean(recent.map(function(x){return x.clip;})),
+    motion:mean(previewSamples.slice(-Math.round(FS*1)).map(function(x){return x.motion;})),
+    signal:recentSignal(previewSamples),
+    signalText:signalText||"Esperando…"
+  });
+}
 function previewLoop(now){
-  if(!stream) return;
-  if(!capturing && !preparing && now-lastMeterUpdate>400){
-    lastMeterUpdate=now;
-    var s=sampleFrame(now);
-    if(s) setMeters({lum:s.lum, motion:s.motion, signal:null});
-  }
-  if(!capturing && !preparing) requestAnimationFrame(previewLoop);
+  if(!stream || capturing || preparing){ previewRunning=false; return; }
+  pushPreviewSample(now);
+  updateMetersFromPreview(now);
+  requestAnimationFrame(previewLoop);
+}
+function ensurePreviewLoop(){
+  if(previewRunning || !stream || capturing || preparing) return;
+  previewRunning=true;
+  requestAnimationFrame(previewLoop);
 }
 
 /* ---------- Captura ---------- */
-function setMotionPill(motion){
-  var pill=$("motionPill");
-  if(motion===null||motion===undefined){ pill.className="motion-pill ok"; pill.textContent="✓ Quieta"; return; }
-  if(motion>4){ pill.className="motion-pill bad"; pill.textContent="✕ Te estás moviendo"; }
-  else if(motion>2.4){ pill.className="motion-pill mid"; pill.textContent="! Algo de movimiento"; }
-  else { pill.className="motion-pill ok"; pill.textContent="✓ Quieta, vas bien"; }
-}
-
 function startCapture(){
   if(!stream||capturing||preparing) return;
   hideAlert();
-  samples=[]; prevGrid=null; lastResult=null; savedCurrent=false;
+  samples=[]; lastResult=null; savedCurrent=false;
   $("resultCard").classList.remove("on");
+  /* cámara, semáforos y onda a la vista sin bajar por la pantalla */
+  stage.scrollIntoView({behavior:"smooth",block:"start"});
   updateSaveState();
   preparing=true;
   prepStart=performance.now();
   stage.classList.add("preparing");
   $("prepNum").textContent="3";
-  setMotionPill(null);
+  drawWave(null, "Preparándote… la onda saldrá aquí y sobre la cámara");
   btnStart.disabled=true;
   btnCancel.disabled=false;
   btnFinishEarly.disabled=true;
@@ -1061,12 +1239,14 @@ function prepLoop(now){
   var remain=PREP_MS-elapsed;
   if(remain<=0){ beginRecording(now); return; }
   $("prepNum").textContent=String(Math.ceil(remain/1000));
-  if(now-lastMeterUpdate>300){
-    lastMeterUpdate=now;
-    var s=sampleFrame(now);
-    if(s){
-      setMotionPill(s.motion);
-      setMeters({lum:s.lum, motion:s.motion, signal:null});
+  pushPreviewSample(now);
+  updateMetersFromPreview(now, "Al medir");
+  if(now-lastWaveDraw>300 && previewSamples.length>FS*3){
+    lastWaveDraw=now;
+    var rgb=resample(previewSamples.slice(-FS*10),FS);
+    if(rgb){
+      var raw=posSignal(rgb,FS);
+      if(raw) drawWave(bandpass(raw,FS), "Onda en directo (preparación)");
     }
   }
   requestAnimationFrame(prepLoop);
@@ -1075,7 +1255,7 @@ function prepLoop(now){
 function beginRecording(now){
   preparing=false;
   stage.classList.remove("preparing");
-  samples=[]; prevGrid=null;   /* lo de la preparación no se analiza */
+  samples=[]; prevGrid=null; previewSamples=[];   /* lo de la preparación no se analiza */
   capturing=true;
   captureStart=now;
   lastSampleAt=0; lastWaveDraw=0; lastMeterUpdate=0;
@@ -1083,7 +1263,6 @@ function beginRecording(now){
   progress.classList.add("on");
   progressBar.style.width="0%";
   countdown.textContent=String(Math.round(DURATION_MS/1000));
-  setMotionPill(null);
   setStatus("Midiendo… quédate quieta y sin hablar.",
     "Respira normal y mira a la cámara. Se usará tu tramo más estable de 15 segundos.");
   requestAnimationFrame(captureLoop);
@@ -1104,17 +1283,12 @@ function captureLoop(now){
   if(now-lastMeterUpdate>450 && samples.length>5){
     lastMeterUpdate=now;
     var recent=samples.slice(-Math.round(FS*2));
-    var signalLevel=null;
-    if(samples.length>FS*6){
-      var partial=analyze(samples.slice(-FS*12));
-      if(partial) signalLevel=partial.features.regularidad_autocorrelacion;
-    }
-    var motionNow=mean(samples.slice(-Math.round(FS*1)).map(function(x){return x.motion;}));
-    setMotionPill(motionNow);
     setMeters({
       lum:mean(recent.map(function(x){return x.lum;})),
-      motion:mean(recent.map(function(x){return x.motion;})),
-      signal:signalLevel
+      clip:mean(recent.map(function(x){return x.clip;})),
+      motion:mean(samples.slice(-Math.round(FS*1)).map(function(x){return x.motion;})),
+      signal:recentSignal(samples),
+      signalText:"Esperando…"
     });
     if(elapsed>4000){
       setStatus("Midiendo… quédate quieta y sin hablar.",
@@ -1162,7 +1336,7 @@ function cancelCapture(){
   drawWave(null);
   $("waveCapLeft").textContent="Captura cancelada";
   setStatus("Captura cancelada.","Cuando estés lista, empieza otra: 3 segundos de preparación y 30 de captura.");
-  if(stream) requestAnimationFrame(previewLoop);
+  ensurePreviewLoop();
 }
 
 function finishCapture(){
@@ -1175,6 +1349,7 @@ function finishCapture(){
   btnCamera.disabled=false;
   btnStart.disabled=true;
   btnStopCamera.disabled=true;
+  previewSamples=[];
   setMeters(null);
 
   if(!result){
@@ -1243,7 +1418,7 @@ function persistSessions(list){
 
 function refNoteText(source){
   if(source==="dkv")
-    return "Ojo: la cifra de DKV también es una estimación por cámara. Guardarla sirve para comparar dos estimaciones, no como calibración ni como verdad de referencia.";
+    return "Quedará guardada como «Referencia DKV»: es la cifra de la app de DKV, también una estimación por cámara, nunca una tensión medida por esta página. Sirve como primer punto de comparación; harán falta varias sesiones en días y momentos distintos.";
   if(source==="farmacia"||source==="prestado")
     return "Una cifra de manguito tomada casi a la vez que la captura es la referencia útil para estudiar la onda en el futuro.";
   return "Sin referencia también vale: la sesión guarda tu pulso, la calidad y los rasgos de la onda.";
@@ -1254,7 +1429,12 @@ function updateRefForm(){
   var hasRef=source!=="sin_referencia";
   $("refSys").disabled=!hasRef;
   $("refDia").disabled=!hasRef;
-  if(!hasRef){ $("refSys").value=""; $("refDia").value=""; }
+  $("refPulse").disabled=!hasRef;
+  if(!hasRef){ $("refSys").value=""; $("refDia").value=""; $("refPulse").value=""; }
+  var who={dkv:"DKV",farmacia:"farmacia",prestado:"tensiómetro"}[source];
+  $("refSysLabel").textContent = who? "Sistólica "+who+" (la alta)" : "Sistólica (la alta)";
+  $("refDiaLabel").textContent = who? "Diastólica "+who+" (la baja)" : "Diastólica (la baja)";
+  $("refPulseLabel").textContent = who? "Pulso "+who+" (ppm)" : "Pulso de referencia (ppm)";
   var note=$("refNote");
   note.textContent=refNoteText(source);
   note.className="note"+(source==="dkv"?" amber":"");
@@ -1277,17 +1457,19 @@ function updateSaveState(){
 function saveSession(){
   if(!lastResult||savedCurrent) return;
   var source=$("refSource").value;
-  var sys=null,dia=null;
+  var sys=null,dia=null,refPulse=null;
   var errEl=$("formErr");
   errEl.className="formerr";
   if(source!=="sin_referencia"){
     sys=parseInt($("refSys").value,10);
     dia=parseInt($("refDia").value,10);
+    refPulse=$("refPulse").value===""? null : parseInt($("refPulse").value,10);
     var problem=null;
     if(isNaN(sys)||isNaN(dia)) problem="Escribe la sistólica y la diastólica, o elige «Sin referencia» para guardar solo el pulso.";
     else if(sys<60||sys>260) problem="La sistólica debe estar entre 60 y 260 mmHg. Revisa la cifra.";
     else if(dia<30||dia>160) problem="La diastólica debe estar entre 30 y 160 mmHg. Revisa la cifra.";
     else if(sys<=dia) problem="La sistólica (la alta) debe ser mayor que la diastólica (la baja).";
+    else if(refPulse!==null && (isNaN(refPulse)||refPulse<30||refPulse>220)) problem="El pulso de referencia debe estar entre 30 y 220 ppm, o déjalo vacío si no te lo dio.";
     if(problem){ errEl.textContent=problem; errEl.className="formerr on"; return; }
   }
   var session={
@@ -1305,13 +1487,24 @@ function saveSession(){
       duracion_s: lastResult.durationSec
     },
     muestras: lastResult.sampleCount,
+    luz_movimiento_senal: {
+      luz_media: lastResult.features.luz_media,
+      pixeles_quemados_pct: lastResult.features.pixeles_quemados_pct,
+      movimiento_medio: lastResult.features.movimiento_medio,
+      senal_regularidad: lastResult.features.regularidad_autocorrelacion,
+      senal_concentracion_espectral: lastResult.features.concentracion_espectral
+    },
     rasgos: lastResult.features,
+    tension_estimada_mmhg: null,
+    tension_nota: "Aún no se mide: sin modelo validado. Solo referencia anotada a mano, si la hay.",
     referencia: {
       procedencia: source,
       procedencia_texto: SOURCE_LABELS[source],
       tipo: SOURCE_TYPE[source],
       sistolica_mmhg: sys,
-      diastolica_mmhg: dia
+      diastolica_mmhg: dia,
+      pulso_ppm: refPulse,
+      diferencia_pulso_ppm: (refPulse!==null && lastResult.bpm)? lastResult.bpm-refPulse : null
     },
     onda_10hz_normalizada: lastResult.waveform10hz
   };
@@ -1322,20 +1515,33 @@ function saveSession(){
   updateSaveState();
   renderSessions();
   setStatus("Sesión guardada en este navegador.",
-    source==="dkv" ? "Queda marcada como comparación con otra estimación por cámara, no como calibración."
+    source==="dkv" ? "Queda guardada como «Referencia DKV» junto a tu captura: un punto más para estudiar la onda, no una tensión medida por esta página."
     : source==="sin_referencia" ? "Sin referencia: pulso y onda guardados para explorar."
     : "Queda emparejada con la referencia de manguito que anotaste.");
 }
 
 function renderSessions(){
   var list=loadSessions().slice().sort(function(a,b){return b.fecha<a.fecha?-1:1;});
-  var cuff=0,dkv=0,none=0;
+  var cuff=0,dkv=0,none=0,pairedGood=0,pairedCuffGood=0,pairedDkvGood=0;
   list.forEach(function(s){
     var t=s.referencia&&s.referencia.tipo;
     if(t==="referencia_manguito") cuff++;
     else if(t==="comparacion_otra_estimacion_camara") dkv++;
     else none++;
+    var hasRef=s.referencia&&s.referencia.sistolica_mmhg&&s.referencia.diastolica_mmhg;
+    if(hasRef && s.calidad_puntuacion>=42 && s.pulso_ppm){
+      pairedGood++;
+      if(t==="referencia_manguito") pairedCuffGood++;
+      else if(t==="comparacion_otra_estimacion_camara") pairedDkvGood++;
+    }
   });
+  $("pairedGoodCount").textContent=String(pairedGood);
+  $("pairedGoodSub").textContent = pairedGood===0
+    ? "Una sola sirve como primer punto. Hacen falta varias, en días y momentos distintos, para estudiar si la onda predice la cifra y con qué error."
+    : pairedGood===1
+      ? "Ya tienes el primer punto. Hacen falta varias más, en días y momentos distintos, para estudiar si la onda predice la cifra y con qué error."
+      : "Vas sumando puntos ("+pairedDkvGood+" con Referencia DKV"+(pairedCuffGood? ", "+pairedCuffGood+" con manguito":"")+"). Sigue en días y momentos distintos para estudiar si la onda predice la cifra y con qué error.";
+  $("pairedHint").textContent = "Sesiones emparejadas buenas (calidad regular o buena, con pulso fiable y referencia de casi el mismo momento): "+pairedGood+". Una sola es el primer punto; hacen falta varias en días y momentos distintos antes de poder estudiar un modelo y su error.";
   $("countTotal").textContent=String(list.length);
   $("countCuff").textContent=String(cuff);
   $("countDkv").textContent=String(dkv);
@@ -1364,8 +1570,11 @@ function renderSessions(){
     parts.push(s.pulso_ppm===null||s.pulso_ppm===undefined? "Pulso sin lectura fiable" : "Pulso "+s.pulso_ppm+" ppm");
     parts.push("calidad "+s.calidad_etiqueta+" ("+s.calidad_puntuacion+"/100)");
     if(s.ventana_usada) parts.push("tramo "+fmtSec(s.ventana_usada.inicio_s)+"–"+fmtSec(s.ventana_usada.fin_s)+" s");
-    if(s.referencia&&s.referencia.sistolica_mmhg)
-      parts.push("ref. "+s.referencia.sistolica_mmhg+"/"+s.referencia.diastolica_mmhg+" mmHg");
+    if(s.referencia&&s.referencia.sistolica_mmhg){
+      var refTxt=(SOURCE_LABELS[src]||"Referencia")+" "+s.referencia.sistolica_mmhg+"/"+s.referencia.diastolica_mmhg+" mmHg";
+      if(s.referencia.pulso_ppm) refTxt+=" · pulso ref. "+s.referencia.pulso_ppm+" ppm";
+      parts.push(refTxt);
+    }
     meta.textContent=parts.join(" · ");
     main.appendChild(when); main.appendChild(meta);
     var del=document.createElement("button");
@@ -1412,25 +1621,27 @@ function exportCsv(){
   var list=loadSessions();
   var cols=["fecha_iso","pulso_ppm","pulso_crudo_ppm","calidad_puntuacion","calidad_etiqueta",
     "duracion_s","captura_total_s","ventana_inicio_s","ventana_fin_s","muestras","procedencia_referencia","tipo_referencia",
-    "sistolica_referencia_mmhg","diastolica_referencia_mmhg",
-    "regularidad_autocorrelacion","concentracion_espectral","amplitud_rms",
+    "sistolica_referencia_mmhg","diastolica_referencia_mmhg","pulso_referencia_ppm","diferencia_pulso_ppm",
+    "tension_estimada_mmhg",
+    "regularidad_autocorrelacion","concentracion_espectral","frecuencia_original_ppm","correccion_mitad_frecuencia","duda_mitad_frecuencia","potencia_doble_ratio","autocorrelacion_medio_periodo","amplitud_rms",
     "latidos_detectados","variabilidad_latidos_pct","fraccion_subida",
-    "luz_media","movimiento_medio","pixeles_quemados_pct","huecos_captura"];
+    "luz_media","movimiento_medio","senal_regularidad","pixeles_quemados_pct","huecos_captura"];
   var lines=[cols.join(";")];
   list.forEach(function(s){
     var r=s.rasgos||{}, ref=s.referencia||{};
     var row=[s.fecha,s.pulso_ppm,s.pulso_crudo_ppm,s.calidad_puntuacion,s.calidad_etiqueta,
-      s.duracion_s,s.captura_total_s,s.ventana_usada?s.ventana_usada.inicio_s:null,s.ventana_usada?s.ventana_usada.fin_s:null,s.muestras,ref.procedencia,ref.tipo,ref.sistolica_mmhg,ref.diastolica_mmhg,
-      r.regularidad_autocorrelacion,r.concentracion_espectral,r.amplitud_rms,
+      s.duracion_s,s.captura_total_s,s.ventana_usada?s.ventana_usada.inicio_s:null,s.ventana_usada?s.ventana_usada.fin_s:null,s.muestras,ref.procedencia,ref.tipo,ref.sistolica_mmhg,ref.diastolica_mmhg,ref.pulso_ppm,ref.diferencia_pulso_ppm,
+      s.tension_estimada_mmhg,
+      r.regularidad_autocorrelacion,r.concentracion_espectral,r.frecuencia_original_ppm,r.correccion_mitad_frecuencia,r.duda_mitad_frecuencia,r.potencia_doble_ratio,r.autocorrelacion_medio_periodo,r.amplitud_rms,
       r.latidos_detectados,r.variabilidad_latidos_pct,r.fraccion_subida,
-      r.luz_media,r.movimiento_medio,r.pixeles_quemados_pct,r.huecos_captura];
+      r.luz_media,r.movimiento_medio,r.regularidad_autocorrelacion,r.pixeles_quemados_pct,r.huecos_captura];
     lines.push(row.map(csvEscape).join(";"));
   });
   downloadBlob("\ufeff"+lines.join("\r\n"),"text/csv;charset=utf-8","pulso-experimental-sesiones-"+stamp()+".csv");
 }
 function exportJson(){
   var payload={
-    descripcion:"Sesiones del prototipo experimental de pulso por cámara. La tensión NO se mide aquí: sistolica/diastolica son referencias anotadas a mano con su procedencia. La procedencia 'dkv' es otra estimación por cámara (comparación), no calibración ni verdad de referencia.",
+    descripcion:"Sesiones del prototipo experimental de pulso por cámara. La tensión NO se mide aquí: sistolica/diastolica son referencias anotadas a mano con su procedencia. La procedencia 'dkv' se etiqueta «Referencia DKV»: es la cifra de la app de DKV anotada a mano (con su pulso si se apuntó), otra estimación por cámara, nunca una tensión medida por esta página ni calibración. Cada sesión incluye pulso, calidad, luz/movimiento/señal y rasgos de la onda.",
     exportado:new Date().toISOString(),
     sesiones:loadSessions()
   };
@@ -1445,6 +1656,14 @@ function downloadHtml(){
   });
   var result=clone.querySelector("#resultCard"); if(result) result.classList.remove("on");
   var alert=clone.querySelector("#alert"); if(alert) alert.className="alert";
+  var stageClone=clone.querySelector("#stage");
+  if(stageClone) stageClone.className="stage";
+  ["hudValLight","hudValMotion","hudValSignal","valLight","valMotion","valSignal"].forEach(function(id){
+    var el=clone.querySelector("#"+id); if(el) el.textContent="—";
+  });
+  ["hudLightItem","hudMotionItem","hudSignalItem"].forEach(function(id){
+    var el=clone.querySelector("#"+id); if(el) el.className="hud-item";
+  });
   downloadBlob("<!doctype html>\n"+clone.outerHTML,"text/html;charset=utf-8","pulso-y-tension-experimental.html");
 }
 
@@ -1457,6 +1676,12 @@ btnFinishEarly.addEventListener("click",function(){
 });
 btnStopCamera.addEventListener("click",stopCamera);
 $("refSource").addEventListener("change",updateRefForm);
+$("btnPairDkv").addEventListener("click",function(){
+  $("refSource").value="dkv";
+  updateRefForm();
+  $("bpCard").scrollIntoView({behavior:"smooth",block:"start"});
+  setTimeout(function(){ try{ $("refSys").focus({preventScroll:true}); }catch(e){ $("refSys").focus(); } },450);
+});
 $("btnSave").addEventListener("click",saveSession);
 $("btnCsv").addEventListener("click",exportCsv);
 $("btnJson").addEventListener("click",exportJson);
