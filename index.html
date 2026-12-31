@@ -451,6 +451,7 @@ var WINDOW_MS = 15000;
 var MOVEMENT_CHECK_MS = 20000;   // a los 20 s se comprueba si hay tramo aprovechable
 var FS = 30;                       // frecuencia de remuestreo (Hz)
 var BPM_MIN = 40, BPM_MAX = 180;
+var BPM_RELIABLE_MIN = 45;   // por debajo no se da cifra: suelo del rango, deriva o mitad de ~90
 var STORAGE_KEY = "pulso-experimental-sesiones-v1";
 /* Zonas fijas como fracciones del escenario visible (coinciden con los recuadros) */
 var ROIS = [
@@ -485,9 +486,10 @@ var savedCurrent = false;
 var wakeLock = null;
 var lastMeterUpdate = 0;
 var movementChecked = false;   // comprobación de movimiento de los 20 s ya hecha
-var previewSamples = [];   // ventana reciente para luz/movimiento/señal antes de medir
+var previewSamples = [];   // ventana reciente (t en performance.now) para los tres puntos
 var previewRunning = false;
 var lastPreviewSampleAt = 0;
+var liveSignal = {at:-Infinity, value:null, text:"Esperando…"};  // calidad 0–1, recalculada ~1 vez/s
 var storageOK = true;
 var memorySessions = null; // respaldo si localStorage no está disponible
 
@@ -774,8 +776,21 @@ function analyze(samplesIn){
     } else if(doublePowerRatio>=0.55 && acHalfPeriod>=-0.25){
       /* hay evidencia del doble, pero no basta para corregir: dudoso */
       ambiguousHalf=true;
+    } else if(bpmOriginal<=55 && doublePowerRatio>=0.30){
+      /* Cerca del suelo del rango, un armónico apreciable en el doble ya
+         basta para dudar: puede ser la mitad del pulso real (p. ej. 40
+         con armónico en 80) y la autocorrelación a medio periodo no lo
+         aclara porque el subarmónico domina. No se corrige a ciegas
+         (un pulso lento de verdad también tiene armónico), pero tampoco
+         se da esa cifra baja como fiable. */
+      ambiguousHalf=true;
     }
   }
+  /* Pico pegado al suelo del rango o por debajo del mínimo fiable sin
+     corregir: huele a deriva/respiración o a mitad de frecuencia. Un
+     40 exactos no se presenta como pulso fiable. */
+  var edgeFloor = !correctedHalf && bpmOriginal<=BPM_MIN+2.5;
+  var belowReliableFloor = !correctedHalf && bpm<BPM_RELIABLE_MIN;
   var lagAtBpm=Math.round(FS*60/bpm);
   var acAtBpm=autocorrAt(filtered, lagAtBpm);
   var acBest=bestAutocorr(filtered, FS);
@@ -803,12 +818,16 @@ function analyze(samplesIn){
   score -= clamp(gaps*4,0,16);
   if(ambiguousHalf) score -= 18;
   score=Math.round(clamp(score,0,100));
-  if(ambiguousHalf) score=Math.min(score,41); /* duda de mitad: calidad baja a efectos de dar cifra */
+  /* Duda de mitad o pico en el suelo: calidad baja a efectos de dar
+     cifra y de poner verde el punto de Señal en directo, aunque la onda
+     de deriva sea muy regular. */
+  if(ambiguousHalf || edgeFloor || belowReliableFloor) score=Math.min(score,41);
 
   var label = score>=68 ? "buena" : (score>=42 ? "regular" : "baja");
   /* Con calidad baja no se presenta una cifra dudosa como fiable: sin
      número de pulso, mejor repetir la captura. */
-  var reliable = score>=42 && acAtBpm>=0.30 && !ambiguousHalf && bpm>=BPM_MIN && bpm<=BPM_MAX;
+  var reliable = score>=42 && acAtBpm>=0.30 && !ambiguousHalf && !edgeFloor &&
+                 bpm>=BPM_RELIABLE_MIN && bpm<=BPM_MAX;
   var beats=detectBeats(filtered, FS, bpm);
 
   var warnings=[];
@@ -819,7 +838,8 @@ function analyze(samplesIn){
   if(gaps>1) warnings.push("La captura tuvo interrupciones. Mantén la pantalla encendida y la página en primer plano.");
   if(correctedHalf) warnings.push("La primera frecuencia ("+Math.round(bpmOriginal)+" ppm) era probablemente la mitad del pulso real: el espectro y la repetición de la onda apoyaban el doble (cerca de "+Math.round(bpmOriginal*2)+" ppm)."+(reliable? " Se corrigió al doble." : " Aun así la calidad no basta para dar esa cifra como fiable; repite la captura."));
   if(ambiguousHalf) warnings.push("La señal podría ser la mitad del pulso real (cerca de "+Math.round(bpmOriginal*2)+" ppm) y no hay evidencia suficiente para decidir: no doy una cifra fiable. Repite la captura quieta y con buena luz.");
-  if(!reliable && !ambiguousHalf) warnings.push("La calidad es baja ("+score+"/100) y la onda no se ve con suficiente claridad para dar un pulso fiable. Mejor repetir que inventar un número: móvil apoyado, espalda en el respaldo y luz de frente.");
+  if((edgeFloor || belowReliableFloor) && !ambiguousHalf) warnings.push("La frecuencia encontrada ("+Math.round(bpmOriginal)+" ppm) está pegada al suelo del rango: suele ser deriva, respiración o la mitad del pulso real, así que no la doy como fiable. Repite la captura quieta y con buena luz; si te cuentas el pulso en la muñeca y de verdad es así de bajo, coméntalo con tu médico.");
+  if(!reliable && !ambiguousHalf && !edgeFloor && !belowReliableFloor) warnings.push("La calidad es baja ("+score+"/100) y la onda no se ve con suficiente claridad para dar un pulso fiable. Mejor repetir que inventar un número: móvil apoyado, espalda en el respaldo y luz de frente.");
   if(reliable && bpm<50) warnings.push("Pulso bajo: si no es lo habitual en ti, repite la captura y compáralo contándote el pulso en la muñeca durante 30 segundos.");
 
   /* onda reducida a 10 Hz para guardar/exportar (sin imágenes) */
@@ -834,6 +854,7 @@ function analyze(samplesIn){
     bpmOriginal: Math.round(bpmOriginal*10)/10,
     correctedHalf: correctedHalf,
     ambiguousHalf: ambiguousHalf,
+    edgeFloor: edgeFloor || belowReliableFloor,
     qualityScore: score,
     qualityLabel: label,
     reliable: reliable,
@@ -845,6 +866,7 @@ function analyze(samplesIn){
       frecuencia_original_ppm: Math.round(bpmOriginal*10)/10,
       correccion_mitad_frecuencia: correctedHalf,
       duda_mitad_frecuencia: ambiguousHalf,
+      pico_en_suelo_rango: edgeFloor || belowReliableFloor,
       potencia_doble_ratio: doublePowerRatio===null? null : Math.round(doublePowerRatio*1000)/1000,
       autocorrelacion_medio_periodo: acHalfPeriod===null? null : Math.round(acHalfPeriod*1000)/1000,
       amplitud_rms: Math.round(sd*100000)/100000,
@@ -996,6 +1018,7 @@ function startCamera(){
    al terminar el análisis la vista se queda encendida. */
 function turnOffCamera(){
   previewSamples=[];
+  liveSignal={at:-Infinity, value:null, text:"Esperando…"};
   if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
   video.srcObject=null;
   stage.classList.remove("live");
@@ -1096,7 +1119,7 @@ function setMeters(m){
   else setMeter("dotMotion","itemMotion","ok","Movimiento: quieta");
 
   if(m.signal===null||m.signal===undefined) setMeter("dotSignal","itemSignal",null,"Señal: "+(m.signalText||"esperando…").toLowerCase());
-  else if(m.signal>=0.45) setMeter("dotSignal","itemSignal","ok","Señal: buena");
+  else if(m.signal>=0.42) setMeter("dotSignal","itemSignal","ok","Señal: buena");
   else if(m.signal>=0.25) setMeter("dotSignal","itemSignal","mid","Señal: débil");
   else setMeter("dotSignal","itemSignal","bad","Señal: no se ve");
 }
@@ -1109,18 +1132,38 @@ function pushPreviewSample(now){
   previewSamples.push(s);
   while(previewSamples.length && now-previewSamples[0].t>14000) previewSamples.shift();
 }
-/* Solo luz y movimiento, con medias simples: la señal no se analiza
-   en directo, se valora al completar los 30 segundos de captura. */
-function updateMetersFromPreview(now, signalText){
+/* Calidad de señal en directo con la ventana reciente (12 s), reutilizando
+   el mismo analyze() del resultado final. Se recalcula como mucho una vez
+   por segundo para no cargar el móvil; entre recálculos se reutiliza el
+   último valor. Sin ventana suficiente (10 s) devuelve null: punto gris
+   «esperando». La calidad sale ya penalizada por movimiento, luz y por
+   duda de mitad o pico en el suelo, así que verde (>=42/100) significa
+   que con esa ventana saldría una cifra fiable. */
+function liveSignalQuality(now){
+  if(now-liveSignal.at<1000) return liveSignal;
+  var win=previewSamples.filter(function(x){ return now-x.t<=12000; });
+  var span=win.length>1 ? win[win.length-1].t-win[0].t : 0;
+  var fresh=win.length && now-win[win.length-1].t<=2000;
+  if(!fresh || span<10000 || win.length<FS*8){
+    liveSignal={at:now, value:null, text:"Esperando…"};
+    return liveSignal;
+  }
+  var r=null;
+  try{ r=analyze(win); }catch(e){ r=null; }
+  liveSignal={at:now, value:r? r.qualityScore/100 : null, text:"Esperando…"};
+  return liveSignal;
+}
+function updateMetersFromPreview(now){
   if(now-lastMeterUpdate<450 || !previewSamples.length) return;
   lastMeterUpdate=now;
   var recent=previewSamples.slice(-Math.round(FS*2));
+  var sig=liveSignalQuality(now);
   setMeters({
     lum:mean(recent.map(function(x){return x.lum;})),
     clip:mean(recent.map(function(x){return x.clip;})),
     motion:mean(previewSamples.slice(-Math.round(FS*1)).map(function(x){return x.motion;})),
-    signal:null,
-    signalText:signalText||"Se analiza al terminar"
+    signal:sig.value,
+    signalText:sig.text
   });
 }
 function previewLoop(now){
@@ -1166,14 +1209,17 @@ function prepLoop(now){
   if(remain<=0){ beginRecording(now); return; }
   $("prepNum").textContent=String(Math.ceil(remain/1000));
   pushPreviewSample(now);
-  updateMetersFromPreview(now, "Se analiza al terminar");
+  updateMetersFromPreview(now);
   requestAnimationFrame(prepLoop);
 }
 
 function beginRecording(now){
   preparing=false;
   stage.classList.remove("preparing");
-  samples=[]; prevGrid=null; previewSamples=[];   /* lo de la preparación no se analiza */
+  samples=[]; prevGrid=null;
+  /* Lo de la preparación no entra en el resultado (samples empieza de
+     cero), pero previewSamples se conserva solo para que el punto de
+     Señal en directo no vuelva a gris al empezar a medir. */
   capturing=true;
   movementChecked=false;
   captureStart=now;
@@ -1218,7 +1264,12 @@ function captureLoop(now){
   var elapsed=now-captureStart;
   if(now-lastSampleAt>=1000/FS-4){
     var s=sampleFrame(now);
-    if(s){ s.t=elapsed; samples.push(s); lastSampleAt=now; }
+    if(s){
+      /* copia con t absoluto para la ventana en directo de los puntos */
+      previewSamples.push({t:now,r:s.r,g:s.g,b:s.b,lum:s.lum,motion:s.motion,clip:s.clip});
+      while(previewSamples.length && now-previewSamples[0].t>14000) previewSamples.shift();
+      s.t=elapsed; samples.push(s); lastSampleAt=now;
+    }
   }
   var remain=Math.max(0,DURATION_MS-elapsed);
   countdown.textContent=String(Math.ceil(remain/1000));
@@ -1232,17 +1283,19 @@ function captureLoop(now){
     if(check.tooMuch){ abortTooMuchMovement(); return; }
   }
 
-  /* Solo captar y mantener los tres puntos: luz y movimiento con
-     medias simples; la señal no se analiza hasta completar los 30 s. */
+  /* Tres puntos en directo: luz y movimiento con medias simples y la
+     señal con la ventana reciente de 12 s (recalculada ~1 vez/s). El
+     resultado final sigue saliendo solo al completar los 30 s. */
   if(now-lastMeterUpdate>450 && samples.length>5){
     lastMeterUpdate=now;
     var recent=samples.slice(-Math.round(FS*2));
+    var sig=liveSignalQuality(now);
     setMeters({
       lum:mean(recent.map(function(x){return x.lum;})),
       clip:mean(recent.map(function(x){return x.clip;})),
       motion:mean(samples.slice(-Math.round(FS*1)).map(function(x){return x.motion;})),
-      signal:null,
-      signalText:"Se analiza al terminar"
+      signal:sig.value,
+      signalText:sig.text
     });
     if(elapsed>4000){
       setStatus("Midiendo… faltan "+Math.ceil(remain/1000)+" segundos. "+liveAdvice(recent),"");
@@ -1302,7 +1355,7 @@ function abortTooMuchMovement(){
     "A los 20 segundos de captura no había ningún tramo lo bastante quieto para aprovecharlo, así que la captura se ha detenido sin analizar. Apoya el móvil en una mesa o en libros (no lo sujetes con la mano), siéntate con la espalda en el respaldo y pulsa «Repetir medición». La cámara sigue encendida; con «Cancelar captura» se apaga.");
   setStatus("Demasiado movimiento. Captura detenida a los 20 segundos.",
     "Apoya el móvil, espalda en el respaldo y pulsa «Repetir medición».");
-  previewSamples=[]; prevGrid=null;
+  /* previewSamples se conserva: los puntos siguen en directo con la cámara encendida */
   ensurePreviewLoop();
 }
 
@@ -1316,7 +1369,7 @@ function finishCapture(){
   btnCamera.disabled=false;
   $("btnCameraLabel").textContent="Repetir medición";
   btnCancel.disabled=false;
-  previewSamples=[]; prevGrid=null;
+  /* previewSamples se conserva: los puntos siguen en directo con la cámara encendida */
   ensurePreviewLoop();
 
   if(!result){
