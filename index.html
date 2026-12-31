@@ -858,13 +858,15 @@ function analyzeBest(samplesIn){
     }
     return whole;
   }
-  var best = null, bestScore = -Infinity;
+  var best = null, bestScore = -Infinity, todos = [];
   var lastStart = totalMs - WINDOW_MS;
   for(var startMs = 0; startMs <= lastStart; startMs += 1000){
     var win = samplesIn.filter(function(x){ return x.t >= startMs && x.t <= startMs + WINDOW_MS; });
-    if(win.length < FS*10) continue;
+    /* vale también con cámaras o móviles lentos (12 imágenes/s o más) */
+    if(win.length < 12*WINDOW_MS/1000) continue;
     var r = analyze(win);
     if(!r) continue;
+    todos.push(r);
     /* a igualdad de calidad, preferir el tramo con menos movimiento */
     var sel = r.qualityScore - Math.max(0, r.features.movimiento_medio - 1.5) * 2;
     if(sel > bestScore){
@@ -875,7 +877,45 @@ function analyzeBest(samplesIn){
       best.captureDurationSec = Math.round(totalMs/100)/10;
     }
   }
-  return best;
+  if(!best) return null;
+  return comprobarAcuerdo(best, todos, samplesIn, totalMs);
+}
+
+/* Un pulso de verdad da casi la misma cifra en toda la captura; el ruido
+   da una distinta en cada tramo. Se usa para dos cosas: rechazar una cifra
+   que solo sale en un tramo suelto, y rescatar una señal débil cuando casi
+   todos los tramos y el medio minuto entero coinciden. */
+function comprobarAcuerdo(best, todos, samplesIn, totalMs){
+  function acuerdo(ppm){
+    return todos.filter(function(r){ return Math.abs(r.bpmRaw-ppm)<=5; }).length/todos.length;
+  }
+  if(best.reliable){
+    /* las cifras muy bajas son las que más imita la deriva de luz: más exigencia */
+    var entera=analyze(samplesIn);
+    var movida=entera && entera.features.movimiento_medio>2.2;
+    var minimo=best.bpmRaw<56 ? 0.8 : 0.6;
+    var coincide=entera && Math.abs(entera.bpmRaw-best.bpmRaw)<=5 &&
+                 entera.features.concentracion_espectral >= (best.bpmRaw<56 ? 0.42 : 0.25);
+    if(movida ? acuerdo(best.bpmRaw)<0.5 : (acuerdo(best.bpmRaw)<minimo || !coincide)){
+      best.reliable=false; best.bpm=null;
+      best.qualityScore=Math.min(best.qualityScore,41); best.qualityLabel="baja";
+      best.warnings.push("Cada tramo de la captura daba un pulso distinto, así que no doy ninguna cifra. Comprueba que tu cara está en el óvalo y repite.");
+    }
+    return best;
+  }
+  var todo=analyze(samplesIn);
+  if(!todo || todo.ambiguousHalf || todo.edgeFloor || todo.bpmRaw>BPM_MAX) return best;
+  if(acuerdo(todo.bpmRaw) < 0.8 || todo.features.concentracion_espectral < 0.30) return best;
+  if(todo.features.movimiento_medio > 3.4) return best;
+  todo.reliable=true;
+  todo.bpm=Math.round(todo.bpmRaw);
+  todo.qualityScore=clamp(todo.qualityScore,42,67); todo.qualityLabel="regular";
+  todo.wholeCapture=true;
+  todo.warnings=todo.warnings.filter(function(w){ return w.indexOf("La calidad es baja")!==0; });
+  todo.warnings.push("La señal era débil, pero casi todos los tramos coincidían en la misma cifra. Con más luz de frente saldrá mejor.");
+  todo.windowStartSec=0; todo.windowEndSec=todo.durationSec;
+  todo.captureDurationSec=Math.round(totalMs/100)/10;
+  return todo;
 }
 
 /* ---------- Dibujo de la onda ---------- */
@@ -949,7 +989,7 @@ function startCamera(){
   }
   btnCamera.disabled=true;
   setStatus("Pidiendo permiso de cámara…","Acepta el permiso para ver tu cara en el óvalo.");
-  var constraints={audio:false, video:{facingMode:{ideal:"user"}, width:{ideal:720}, height:{ideal:960}}};
+  var constraints={audio:false, video:{facingMode:{ideal:"user"}, width:{ideal:720}, height:{ideal:960}, frameRate:{ideal:30}}};
   navigator.mediaDevices.getUserMedia(constraints)
     .catch(function(err){
       if(err && (err.name==="OverconstrainedError"||err.name==="NotFoundError"))
@@ -991,7 +1031,7 @@ function turnOffCamera(){
 function sampleFrame(now){
   var vw=video.videoWidth, vh=video.videoHeight;
   if(!vw||!vh) return null;
-  var sw=256, sh=Math.max(2,Math.round(256*vh/vw));
+  var sw=384, sh=Math.max(2,Math.round(256*vh/vw));
   if(sampleCanvas.width!==sw||sampleCanvas.height!==sh){ sampleCanvas.width=sw; sampleCanvas.height=sh; }
   sampleCtx.drawImage(video,0,0,sw,sh);
   var img;
@@ -1012,9 +1052,9 @@ function sampleFrame(now){
     var x0=Math.max(0,Math.floor(srcX/vw*sw)), x1=Math.min(sw-1,Math.ceil((srcX+srcW)/vw*sw));
     var y0=Math.max(0,Math.floor(srcY/vh*sh)), y1=Math.min(sh-1,Math.ceil((srcY+srcH)/vh*sh));
     var r=0,g=0,b=0,c=0,n=0;
-    for(var y=y0;y<=y1;y+=2){
+    for(var y=y0;y<=y1;y++){
       var row=y*sw;
-      for(var x=x0;x<=x1;x+=2){
+      for(var x=x0;x<=x1;x++){
         var idx=(row+x)*4;
         r+=data[idx]; g+=data[idx+1]; b+=data[idx+2];
         if(data[idx]>=250||data[idx+1]>=250||data[idx+2]>=250) c++;
@@ -1031,12 +1071,18 @@ function sampleFrame(now){
 
   /* movimiento: diferencia media de una rejilla gris 64×48 */
   var grid=new Float32Array(64*48), gi=0;
+  /* cada casilla es la media de su bloque: así el grano de la cámara
+     (sobre todo con poca luz) no se confunde con movimiento */
   for(var gy=0;gy<48;gy++){
-    var py=Math.min(sh-1,Math.floor((gy+0.5)/48*sh));
+    var by0=Math.floor(gy*sh/48), by1=Math.max(by0+1,Math.floor((gy+1)*sh/48));
     for(var gx=0;gx<64;gx++){
-      var px=Math.min(sw-1,Math.floor((gx+0.5)/64*sw));
-      var pidx=(py*sw+px)*4;
-      grid[gi++]=0.299*data[pidx]+0.587*data[pidx+1]+0.114*data[pidx+2];
+      var bx0=Math.floor(gx*sw/64), bx1=Math.max(bx0+1,Math.floor((gx+1)*sw/64));
+      var suma=0, cuantos=0;
+      for(var py=by0;py<by1;py++) for(var px=bx0;px<bx1;px++){
+        var pidx=(py*sw+px)*4;
+        suma+=0.299*data[pidx]+0.587*data[pidx+1]+0.114*data[pidx+2]; cuantos++;
+      }
+      grid[gi++]=suma/cuantos;
     }
   }
   var motion=0;
@@ -1358,6 +1404,8 @@ function showResult(r){
   var winTxt = "segundos "+fmtSec(r.windowStartSec)+"–"+fmtSec(r.windowEndSec)+" de la captura";
   $("resultText").textContent = r.bpm===null
     ? "No doy una cifra de pulso porque ni siquiera en el tramo más estable ("+winTxt+") la onda se vio con suficiente claridad. Mejor repetir que inventar un número: móvil apoyado en mesa o libros, espalda en el respaldo y luz de frente."
+    : r.wholeCapture
+    ? "Pulso estimado con toda la captura ("+fmtSec(r.durationSec)+" segundos), porque la señal era débil. Es una estimación orientativa, no una medición médica."
     : "Pulso estimado con el tramo más estable de la captura: "+winTxt+" ("+fmtSec(r.durationSec)+" segundos). El resto del medio minuto no contó, así que un movimiento breve no penalizó igual. Es una estimación orientativa, no una medición médica.";
   $("featWindow").textContent = fmtSec(r.windowStartSec)+"–"+fmtSec(r.windowEndSec)+" s";
   var reg=r.features.regularidad_autocorrelacion;
