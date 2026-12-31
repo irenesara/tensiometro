@@ -217,6 +217,19 @@
   .privacy svg{flex:none;margin-top:2px;color:var(--teal)}
   footer{color:var(--muted);font-size:.88rem;margin-top:6px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .setup{background:var(--amber-soft);border:1px solid color-mix(in srgb,var(--amber) 35%,transparent);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:.95rem}
+  .setup strong{display:block;margin-bottom:4px}
+  .setup ul{margin:0;padding-left:1.15em}
+  .setup li{margin:2px 0}
+  .prep{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:rgba(4,18,17,.45);color:#fff;text-align:center;z-index:3}
+  .stage.preparing .prep{display:flex}
+  .prep .num{font-size:5.2rem;font-weight:850;line-height:1;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+  .prep .txt{font-weight:750;font-size:1.05rem;text-shadow:0 1px 8px rgba(0,0,0,.7);padding:0 20px}
+  .motion-pill{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;display:none;align-items:center;gap:8px;font-weight:850;font-size:1.02rem;padding:10px 18px;border-radius:999px;color:#fff;background:rgba(6,24,23,.82);border:2px solid rgba(255,255,255,.4);white-space:nowrap}
+  .stage.capturing .motion-pill,.stage.preparing .motion-pill{display:inline-flex}
+  .motion-pill.ok{background:rgba(13,92,52,.92)}
+  .motion-pill.mid{background:rgba(146,96,4,.94)}
+  .motion-pill.bad{background:rgba(176,42,28,.94)}
 </style>
 </head>
 <body>
@@ -231,6 +244,14 @@
   <div class="layout">
     <div class="col-camera">
       <section class="card" aria-label="Cámara y captura">
+        <div class="setup">
+          <strong>Antes de empezar: no sujetes el móvil con la mano</strong>
+          <ul>
+            <li>Apóyalo en una <strong>mesa o sobre unos libros</strong>, a la altura de tu cara.</li>
+            <li>Siéntate en una silla <strong>con respaldo</strong> y apoya la espalda.</li>
+            <li>Ponte con la <strong>luz de frente</strong> (ventana o lámpara), nunca detrás de ti.</li>
+          </ul>
+        </div>
         <div class="stage" id="stage">
           <video id="video" playsinline muted autoplay aria-label="Vista de la cámara frontal"></video>
           <div class="placeholder" id="placeholder">
@@ -245,11 +266,16 @@
           </div>
           <div class="rec"><i></i> Midiendo…</div>
           <div class="countdown" id="countdown" aria-hidden="true">30</div>
+          <div class="prep" id="prep" aria-hidden="true">
+            <div class="num" id="prepNum">3</div>
+            <div class="txt">Prepárate: cara en el óvalo, espalda apoyada…<br>Este rato no se analiza.</div>
+          </div>
+          <div class="motion-pill ok" id="motionPill" aria-hidden="true">✓ Quieta</div>
         </div>
 
         <div class="progress" id="progress"><i id="progressBar"></i></div>
         <p class="status" id="status" role="status" aria-live="polite">Pulsa «Activar cámara» para empezar. Te pedirá permiso.</p>
-        <p class="hint" id="statusHint">Buena luz de frente, cara quieta dentro del óvalo y sin hablar durante la captura.</p>
+        <p class="hint" id="statusHint">Apoya el móvil en una mesa o libros a la altura de la cara, siéntate con respaldo y busca luz de frente.</p>
 
         <div class="alert" id="alert" role="alert">
           <strong id="alertTitle"></strong>
@@ -263,7 +289,7 @@
           </button>
           <button class="primary" id="btnStart" disabled>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            Empezar captura (30 s)
+            Empezar (3 s de preparación + 30 s)
           </button>
         </div>
         <div class="btnrow">
@@ -283,9 +309,9 @@
     <div class="col-main">
       <section class="card flat" aria-label="Cómo hacerlo bien">
         <ol class="steps">
-          <li><b><span class="n">1</span> Luz de frente</b> Ponte frente a una ventana o una lámpara. Evita luz fuerte detrás de ti.</li>
-          <li><b><span class="n">2</span> Cara en el óvalo</b> Frente y mejillas dentro de los recuadros, a unos 30–40 cm del móvil.</li>
-          <li><b><span class="n">3</span> Quieta y en silencio</b> Apoya el móvil, respira normal y no hables durante los 30 segundos.</li>
+          <li><b><span class="n">1</span> Apoya el móvil</b> En una mesa o sobre libros, a la altura de tu cara. No lo sujetes con la mano: se mueve sin darte cuenta.</li>
+          <li><b><span class="n">2</span> Siéntate con respaldo</b> Espalda apoyada, luz de frente y cara dentro del óvalo, a unos 30–40 cm.</li>
+          <li><b><span class="n">3</span> Cuenta atrás y a medir</b> Tendrás 3 segundos para colocarte (no se analizan). Después, 30 segundos sin hablar; se usará tu tramo más estable de 15 segundos, así que un movimiento breve no lo arruina todo.</li>
         </ol>
       </section>
 
@@ -309,6 +335,7 @@
           <div><div class="k">Latidos detectados</div><div class="v" id="featBeats">—</div></div>
           <div><div class="k">Variación entre latidos</div><div class="v" id="featVariability">—</div></div>
           <div><div class="k">Amplitud de la onda</div><div class="v" id="featAmplitude">—</div></div>
+          <div><div class="k">Tramo usado</div><div class="v" id="featWindow">—</div></div>
         </div>
         <ul class="tips" id="resultTips"></ul>
       </section>
@@ -392,7 +419,7 @@
         <p class="hint">La copia es esta misma página en un archivo. Para que la cámara funcione hay que abrirla desde una dirección HTTPS (como GitHub Pages) o localhost; abrir el archivo suelto puede bloquear la cámara.</p>
       </section>
 
-      <footer>Señal rPPG (fotopletismografía remota) con método POS sobre frente y mejillas · Captura de 30 s · Rango de pulso buscado: 40–180 ppm</footer>
+      <footer>Señal rPPG (fotopletismografía remota) con método POS sobre frente y mejillas · Preparación de 3 s + captura de 30 s, analizando el tramo más estable de 15 s · Rango de pulso buscado: 40–180 ppm</footer>
     </div>
   </div>
 </main>
@@ -403,6 +430,8 @@
 
 /* ---------- Constantes ---------- */
 var DURATION_MS = 30000;
+var PREP_MS = 3000;
+var WINDOW_MS = 15000;
 var MIN_ANALYZE_MS = 15000;
 var FS = 30;                       // frecuencia de remuestreo (Hz)
 var BPM_MIN = 40, BPM_MAX = 180;
@@ -429,6 +458,8 @@ var SOURCE_TYPE = {
 /* ---------- Estado ---------- */
 var stream = null;
 var capturing = false;
+var preparing = false;
+var prepStart = 0;
 var captureStart = 0;
 var samples = [];          // {t, r, g, b, lum, motion, clip}
 var lastSampleAt = 0;
@@ -466,6 +497,7 @@ function hideAlert(){ alertEl.className = "alert"; }
 function mean(a){ var s=0; for(var i=0;i<a.length;i++) s+=a[i]; return a.length? s/a.length : 0; }
 function std(a){ var m=mean(a), s=0; for(var i=0;i<a.length;i++){ var d=a[i]-m; s+=d*d; } return a.length? Math.sqrt(s/a.length) : 0; }
 function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+function fmtSec(v){ return (Math.round((v||0)*10)/10).toString().replace(".",","); }
 function median(a){
   if(!a.length) return 0;
   var b=a.slice().sort(function(x,y){return x-y;});
@@ -747,6 +779,41 @@ function analyze(samplesIn){
   };
 }
 
+/* Busca el tramo estable de ~15 s de mejor calidad dentro de la captura.
+   Así un movimiento al principio o al final no penaliza igual que si
+   durara todo el medio minuto. */
+function analyzeBest(samplesIn){
+  if(!samplesIn.length) return null;
+  var totalMs = samplesIn[samplesIn.length-1].t - samplesIn[0].t;
+  if(totalMs <= WINDOW_MS + 2500){
+    var whole = analyze(samplesIn);
+    if(whole){
+      whole.windowStartSec = 0;
+      whole.windowEndSec = whole.durationSec;
+      whole.captureDurationSec = Math.round(totalMs/100)/10;
+    }
+    return whole;
+  }
+  var best = null, bestScore = -Infinity;
+  var lastStart = totalMs - WINDOW_MS;
+  for(var startMs = 0; startMs <= lastStart; startMs += 1000){
+    var win = samplesIn.filter(function(x){ return x.t >= startMs && x.t <= startMs + WINDOW_MS; });
+    if(win.length < FS*10) continue;
+    var r = analyze(win);
+    if(!r) continue;
+    /* a igualdad de calidad, preferir el tramo con menos movimiento */
+    var sel = r.qualityScore - Math.max(0, r.features.movimiento_medio - 1.5) * 2;
+    if(sel > bestScore){
+      bestScore = sel;
+      best = r;
+      best.windowStartSec = Math.round(startMs/100)/10;
+      best.windowEndSec = Math.round((startMs + WINDOW_MS)/100)/10;
+      best.captureDurationSec = Math.round(totalMs/100)/10;
+    }
+  }
+  return best;
+}
+
 /* ---------- Dibujo de la onda ---------- */
 function drawWave(signal, caption){
   var dpr=window.devicePixelRatio||1;
@@ -828,7 +895,7 @@ function startCamera(){
       btnStart.disabled=false;
       btnStopCamera.disabled=false;
       setStatus("Cámara lista. Coloca tu cara dentro del óvalo.",
-        "Frente y mejillas dentro de los recuadros, buena luz de frente. Cuando estés quieta, empieza la captura.");
+        "Móvil apoyado en mesa o libros a la altura de la cara, espalda en el respaldo y luz de frente. Al empezar tendrás 3 segundos para colocarte.");
       requestAnimationFrame(previewLoop);
     })
     .catch(function(err){
@@ -840,7 +907,7 @@ function startCamera(){
 }
 
 function stopCamera(){
-  if(capturing) cancelCapture();
+  if(capturing||preparing) cancelCapture();
   if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
   video.srcObject=null;
   stage.classList.remove("live");
@@ -947,37 +1014,78 @@ function setMeters(m){
 
 function previewLoop(now){
   if(!stream) return;
-  if(!capturing && now-lastMeterUpdate>400){
+  if(!capturing && !preparing && now-lastMeterUpdate>400){
     lastMeterUpdate=now;
     var s=sampleFrame(now);
     if(s) setMeters({lum:s.lum, motion:s.motion, signal:null});
   }
-  if(!capturing) requestAnimationFrame(previewLoop);
+  if(!capturing && !preparing) requestAnimationFrame(previewLoop);
 }
 
 /* ---------- Captura ---------- */
+function setMotionPill(motion){
+  var pill=$("motionPill");
+  if(motion===null||motion===undefined){ pill.className="motion-pill ok"; pill.textContent="✓ Quieta"; return; }
+  if(motion>4){ pill.className="motion-pill bad"; pill.textContent="✕ Te estás moviendo"; }
+  else if(motion>2.4){ pill.className="motion-pill mid"; pill.textContent="! Algo de movimiento"; }
+  else { pill.className="motion-pill ok"; pill.textContent="✓ Quieta, vas bien"; }
+}
+
 function startCapture(){
-  if(!stream||capturing) return;
+  if(!stream||capturing||preparing) return;
   hideAlert();
   samples=[]; prevGrid=null; lastResult=null; savedCurrent=false;
   $("resultCard").classList.remove("on");
   updateSaveState();
-  capturing=true;
-  captureStart=performance.now();
-  lastSampleAt=0; lastWaveDraw=0; lastMeterUpdate=0;
-  stage.classList.add("capturing");
-  progress.classList.add("on");
-  progressBar.style.width="0%";
-  countdown.textContent=String(Math.round(DURATION_MS/1000));
+  preparing=true;
+  prepStart=performance.now();
+  stage.classList.add("preparing");
+  $("prepNum").textContent="3";
+  setMotionPill(null);
   btnStart.disabled=true;
   btnCancel.disabled=false;
   btnFinishEarly.disabled=true;
   btnStopCamera.disabled=true;
   btnCamera.disabled=true;
-  setStatus("Midiendo… quédate quieta y sin hablar.","Respira normal y mira a la cámara. Faltan 30 segundos.");
+  setStatus("Prepárate… la medición empieza en 3 segundos.",
+    "Cara dentro del óvalo, espalda apoyada en el respaldo y manos quietas. Este rato no se analiza.");
   if(navigator.wakeLock && navigator.wakeLock.request){
     navigator.wakeLock.request("screen").then(function(wl){ wakeLock=wl; }).catch(function(){});
   }
+  requestAnimationFrame(prepLoop);
+}
+
+function prepLoop(now){
+  if(!preparing) return;
+  var elapsed=now-prepStart;
+  var remain=PREP_MS-elapsed;
+  if(remain<=0){ beginRecording(now); return; }
+  $("prepNum").textContent=String(Math.ceil(remain/1000));
+  if(now-lastMeterUpdate>300){
+    lastMeterUpdate=now;
+    var s=sampleFrame(now);
+    if(s){
+      setMotionPill(s.motion);
+      setMeters({lum:s.lum, motion:s.motion, signal:null});
+    }
+  }
+  requestAnimationFrame(prepLoop);
+}
+
+function beginRecording(now){
+  preparing=false;
+  stage.classList.remove("preparing");
+  samples=[]; prevGrid=null;   /* lo de la preparación no se analiza */
+  capturing=true;
+  captureStart=now;
+  lastSampleAt=0; lastWaveDraw=0; lastMeterUpdate=0;
+  stage.classList.add("capturing");
+  progress.classList.add("on");
+  progressBar.style.width="0%";
+  countdown.textContent=String(Math.round(DURATION_MS/1000));
+  setMotionPill(null);
+  setStatus("Midiendo… quédate quieta y sin hablar.",
+    "Respira normal y mira a la cámara. Se usará tu tramo más estable de 15 segundos.");
   requestAnimationFrame(captureLoop);
 }
 
@@ -1001,6 +1109,8 @@ function captureLoop(now){
       var partial=analyze(samples.slice(-FS*12));
       if(partial) signalLevel=partial.features.regularidad_autocorrelacion;
     }
+    var motionNow=mean(samples.slice(-Math.round(FS*1)).map(function(x){return x.motion;}));
+    setMotionPill(motionNow);
     setMeters({
       lum:mean(recent.map(function(x){return x.lum;})),
       motion:mean(recent.map(function(x){return x.motion;})),
@@ -1028,13 +1138,15 @@ function liveAdvice(recent){
   var mot=mean(recent.map(function(x){return x.motion;}));
   if(lum<55) return "Hay poca luz: busca una ventana o una lámpara de frente.";
   if(lum>218) return "Hay demasiada luz en la cara: aléjate un poco de la fuente.";
-  if(mot>4) return "Te estás moviendo: apoya el móvil y quédate quieta.";
+  if(mot>4) return "Te estás moviendo: apoya la espalda en el respaldo y quédate quieta. Un momento breve no arruina la captura.";
   return "Vas bien.";
 }
 
 function endCaptureUI(){
   capturing=false;
+  preparing=false;
   stage.classList.remove("capturing");
+  stage.classList.remove("preparing");
   progress.classList.remove("on");
   btnCancel.disabled=true;
   btnFinishEarly.disabled=true;
@@ -1042,19 +1154,20 @@ function endCaptureUI(){
 }
 
 function cancelCapture(){
-  if(!capturing) return;
+  if(!capturing && !preparing) return;
   endCaptureUI();
   samples=[];
   btnStart.disabled=!stream;
   btnStopCamera.disabled=!stream;
   drawWave(null);
   $("waveCapLeft").textContent="Captura cancelada";
-  setStatus("Captura cancelada.","Cuando estés lista, empieza otra de 30 segundos.");
+  setStatus("Captura cancelada.","Cuando estés lista, empieza otra: 3 segundos de preparación y 30 de captura.");
+  if(stream) requestAnimationFrame(previewLoop);
 }
 
 function finishCapture(){
   endCaptureUI();
-  var result=analyze(samples);
+  var result=analyzeBest(samples);
   /* apagar la cámara al terminar: privacidad y batería */
   if(stream){ stream.getTracks().forEach(function(t){t.stop();}); stream=null; }
   video.srcObject=null;
@@ -1085,9 +1198,11 @@ function showResult(r){
   var labelText={buena:"Calidad buena",regular:"Calidad regular",baja:"Calidad baja"}[r.qualityLabel];
   badge.textContent=labelText+" · "+r.qualityScore+"/100";
   badge.className="quality "+(r.qualityLabel==="buena"?"good":r.qualityLabel==="regular"?"mid":"bad");
+  var winTxt = "segundos "+fmtSec(r.windowStartSec)+"–"+fmtSec(r.windowEndSec)+" de la captura";
   $("resultText").textContent = r.bpm===null
-    ? "No doy una cifra de pulso porque la onda no se vio con suficiente claridad. Mejor repetir que inventar un número."
-    : "Pulso estimado a partir de "+r.durationSec.toString().replace(".",",")+" segundos de onda. Es una estimación orientativa, no una medición médica.";
+    ? "No doy una cifra de pulso porque ni siquiera en el tramo más estable ("+winTxt+") la onda se vio con suficiente claridad. Mejor repetir que inventar un número: móvil apoyado en mesa o libros, espalda en el respaldo y luz de frente."
+    : "Pulso estimado con el tramo más estable de la captura: "+winTxt+" ("+fmtSec(r.durationSec)+" segundos). El resto del medio minuto no contó, así que un movimiento breve no penalizó igual. Es una estimación orientativa, no una medición médica.";
+  $("featWindow").textContent = fmtSec(r.windowStartSec)+"–"+fmtSec(r.windowEndSec)+" s";
   var reg=r.features.regularidad_autocorrelacion;
   $("featRegularity").textContent = reg>=0.6? "Alta" : reg>=0.35? "Media" : "Baja";
   $("featBeats").textContent = String(r.features.latidos_detectados);
@@ -1100,7 +1215,7 @@ function showResult(r){
   r.warnings.forEach(function(w){
     var li=document.createElement("li"); li.textContent=w; tips.appendChild(li);
   });
-  drawWave(r.filtered.slice(-FS*12), "Onda de la captura (últimos 12 s)");
+  drawWave(r.filtered, "Onda del tramo usado (segundos "+fmtSec(r.windowStartSec)+"–"+fmtSec(r.windowEndSec)+")");
 }
 
 /* ---------- Sesiones: guardar, listar, exportar ---------- */
@@ -1183,6 +1298,12 @@ function saveSession(){
     calidad_puntuacion: lastResult.qualityScore,
     calidad_etiqueta: lastResult.qualityLabel,
     duracion_s: lastResult.durationSec,
+    captura_total_s: lastResult.captureDurationSec,
+    ventana_usada: {
+      inicio_s: lastResult.windowStartSec,
+      fin_s: lastResult.windowEndSec,
+      duracion_s: lastResult.durationSec
+    },
     muestras: lastResult.sampleCount,
     rasgos: lastResult.features,
     referencia: {
@@ -1242,6 +1363,7 @@ function renderSessions(){
     var parts=[];
     parts.push(s.pulso_ppm===null||s.pulso_ppm===undefined? "Pulso sin lectura fiable" : "Pulso "+s.pulso_ppm+" ppm");
     parts.push("calidad "+s.calidad_etiqueta+" ("+s.calidad_puntuacion+"/100)");
+    if(s.ventana_usada) parts.push("tramo "+fmtSec(s.ventana_usada.inicio_s)+"–"+fmtSec(s.ventana_usada.fin_s)+" s");
     if(s.referencia&&s.referencia.sistolica_mmhg)
       parts.push("ref. "+s.referencia.sistolica_mmhg+"/"+s.referencia.diastolica_mmhg+" mmHg");
     meta.textContent=parts.join(" · ");
@@ -1289,7 +1411,7 @@ function csvEscape(v){
 function exportCsv(){
   var list=loadSessions();
   var cols=["fecha_iso","pulso_ppm","pulso_crudo_ppm","calidad_puntuacion","calidad_etiqueta",
-    "duracion_s","muestras","procedencia_referencia","tipo_referencia",
+    "duracion_s","captura_total_s","ventana_inicio_s","ventana_fin_s","muestras","procedencia_referencia","tipo_referencia",
     "sistolica_referencia_mmhg","diastolica_referencia_mmhg",
     "regularidad_autocorrelacion","concentracion_espectral","amplitud_rms",
     "latidos_detectados","variabilidad_latidos_pct","fraccion_subida",
@@ -1298,7 +1420,7 @@ function exportCsv(){
   list.forEach(function(s){
     var r=s.rasgos||{}, ref=s.referencia||{};
     var row=[s.fecha,s.pulso_ppm,s.pulso_crudo_ppm,s.calidad_puntuacion,s.calidad_etiqueta,
-      s.duracion_s,s.muestras,ref.procedencia,ref.tipo,ref.sistolica_mmhg,ref.diastolica_mmhg,
+      s.duracion_s,s.captura_total_s,s.ventana_usada?s.ventana_usada.inicio_s:null,s.ventana_usada?s.ventana_usada.fin_s:null,s.muestras,ref.procedencia,ref.tipo,ref.sistolica_mmhg,ref.diastolica_mmhg,
       r.regularidad_autocorrelacion,r.concentracion_espectral,r.amplitud_rms,
       r.latidos_detectados,r.variabilidad_latidos_pct,r.fraccion_subida,
       r.luz_media,r.movimiento_medio,r.pixeles_quemados_pct,r.huecos_captura];
@@ -1362,7 +1484,7 @@ document.addEventListener("visibilitychange",function(){
     setStatus("La página pasó a segundo plano.","La captura puede perder muestras; vuelve a esta página y mantén la pantalla encendida.");
 });
 window.addEventListener("resize",function(){
-  if(lastResult) drawWave(lastResult.filtered.slice(-FS*12));
+  if(lastResult) drawWave(lastResult.filtered);
   else drawWave(null);
 });
 
@@ -1380,7 +1502,7 @@ renderSessions();
 drawWave(null);
 
 /* funciones puras expuestas para comprobaciones automáticas */
-window.PulsoExperimental={analyze:analyze,resample:resample,posSignal:posSignal,bandpass:bandpass};
+window.PulsoExperimental={analyze:analyze,analyzeBest:analyzeBest,resample:resample,posSignal:posSignal,bandpass:bandpass};
 })();
 </script>
 </body>
